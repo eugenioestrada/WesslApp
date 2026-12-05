@@ -4,6 +4,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <LangVersion>latest</LangVersion>
+    <!-- Opt the .NET 11 projects into compiler emission for Runtime Async. -->
+    <Features>runtime-async=on</Features>
     <Authors>Wessl contributors</Authors>
     <Copyright>Copyright Wessl contributors</Copyright>
   </PropertyGroup>
