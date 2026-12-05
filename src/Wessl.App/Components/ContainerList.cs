@@ -329,7 +329,8 @@ public sealed class ContainerList : Component<ContainerListProps>
         }
 
         var content = new List<Element> { controls };
-        if (service.HasRefreshed && (service.IsRefreshing || service.RefreshError is not null))
+        if (service.HasRefreshed && !service.IsLoadingInitialDiagnostics
+            && (service.IsRefreshing || service.RefreshError is not null))
         {
             content.Add(InfoBar(message: AppStrings.Get(service.IsRefreshing && service.RefreshError is null
                     ? "ContainersRefreshingPreviousData"

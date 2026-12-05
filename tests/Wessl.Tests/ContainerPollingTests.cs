@@ -119,6 +119,63 @@ public sealed class ContainerPollingTests
     }
 
     [Fact]
+    public async Task InitialListIsVisibleBeforeDiagnosticsComplete()
+    {
+        var pending = new TaskCompletionSource<IReadOnlyDictionary<string, ContainerDiagnostics>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new RecordingClient { PendingDiagnostics = pending.Task };
+        var service = new ContainerService(client, action => action(), new UnusedShellLauncher());
+
+        var refresh = service.RefreshAsync();
+
+        Assert.False(refresh.IsCompleted);
+        Assert.True(service.HasRefreshed);
+        Assert.True(service.IsLoadingInitialDiagnostics);
+        Assert.Equal("id", Assert.Single(service.Containers).Id);
+        Assert.Null(service.DiagnosticsError);
+
+        pending.SetResult(new Dictionary<string, ContainerDiagnostics>
+        {
+            ["id"] = new(ContainerHealthStatus.Healthy, 0, null, null)
+        });
+        await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(service.IsLoadingInitialDiagnostics);
+        Assert.False(service.IsRefreshing);
+        Assert.Equal(ContainerHealthStatus.Healthy, Assert.Single(service.Containers).Diagnostics.Health);
+    }
+
+    [Fact]
+    public async Task CancelledRefreshDoesNotApplyAnInitiallyQueuedListOrLateDiagnostics()
+    {
+        var pending = new TaskCompletionSource<IReadOnlyDictionary<string, ContainerDiagnostics>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new RecordingClient { PendingDiagnostics = pending.Task };
+        var updates = new List<Action>();
+        var service = new ContainerService(client, updates.Add, new UnusedShellLauncher());
+        using var session = new CancellationTokenSource();
+
+        var refresh = service.RefreshAsync(session.Token);
+        Assert.Equal(2, updates.Count);
+
+        session.Cancel();
+        pending.SetResult(new Dictionary<string, ContainerDiagnostics>
+        {
+            ["id"] = new(ContainerHealthStatus.Healthy, 0, null, null)
+        });
+        await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+        foreach (var update in updates)
+        {
+            update();
+        }
+
+        Assert.Empty(service.Containers);
+        Assert.False(service.HasRefreshed);
+        Assert.False(service.IsLoadingInitialDiagnostics);
+        Assert.False(service.IsRefreshing);
+    }
+
+    [Fact]
     public async Task InitialRefreshFailureDoesNotReportAnEmptyListAsLoaded()
     {
         var client = new RecordingClient
@@ -188,6 +245,7 @@ public sealed class ContainerPollingTests
         public IReadOnlyDictionary<string, ContainerDiagnostics> Diagnostics { get; set; } =
             new Dictionary<string, ContainerDiagnostics>(StringComparer.Ordinal);
         public Exception? DiagnosticsError { get; set; }
+        public Task<IReadOnlyDictionary<string, ContainerDiagnostics>>? PendingDiagnostics { get; set; }
 
         public Task<IReadOnlyList<ContainerInfo>> ListContainersAsync(CancellationToken cancellationToken = default)
         {
@@ -203,7 +261,7 @@ public sealed class ContainerPollingTests
             CancellationToken cancellationToken = default) =>
             DiagnosticsError is { } error
                 ? Task.FromException<IReadOnlyDictionary<string, ContainerDiagnostics>>(error)
-                : Task.FromResult(Diagnostics);
+                : PendingDiagnostics ?? Task.FromResult(Diagnostics);
 
         public Task<ContainerUsage> GetContainerUsageAsync(string id, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

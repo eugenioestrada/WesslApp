@@ -21,7 +21,8 @@ public sealed class WslcClient : IWslcClient, IContainerLogsClient, IImageClient
 
     public async Task<IReadOnlyList<ContainerInfo>> ListContainersAsync(CancellationToken cancellationToken = default)
     {
-        var output = await RunCommandAsync(cancellationToken, "container", "list", "--all", "--format", "json");
+        var output = await RunCommandAsync(cancellationToken, "container", "list", "--all", "--format", "json")
+            .ConfigureAwait(false);
         return WslcOutputParser.Parse(output);
     }
 
@@ -58,7 +59,7 @@ public sealed class WslcClient : IWslcClient, IContainerLogsClient, IImageClient
     public async Task<IReadOnlyDictionary<string, ContainerUsage>> GetContainerUsagesAsync(
         IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
     {
-        var output = await RunCommandAsync(cancellationToken, "stats", "--format", "json");
+        var output = await RunCommandAsync(cancellationToken, "stats", "--format", "json").ConfigureAwait(false);
         var usages = WslcOutputParser.ParseUsages(output);
         var result = new Dictionary<string, ContainerUsage>(StringComparer.Ordinal);
         foreach (var id in ids)
@@ -324,7 +325,7 @@ public sealed class WslcClient : IWslcClient, IContainerLogsClient, IImageClient
             startInfo.ArgumentList.Add(argument);
         }
 
-        return await RunCommandAsync(startInfo, cancellationToken);
+        return await RunCommandAsync(startInfo, cancellationToken).ConfigureAwait(false);
     }
 
     private ProcessStartInfo CreateStartInfo() => new(_executable)
@@ -337,6 +338,8 @@ public sealed class WslcClient : IWslcClient, IContainerLogsClient, IImageClient
 
     private async Task<string> RunCommandAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken)
     {
+        // Process.Start and opening redirected streams are synchronous. Leave the caller's thread first.
+        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         cancellationToken.ThrowIfCancellationRequested();
         Process? startedProcess;
         try
