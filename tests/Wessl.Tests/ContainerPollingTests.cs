@@ -176,6 +176,46 @@ public sealed class ContainerPollingTests
     }
 
     [Fact]
+    public async Task ManualRetryQueuesBehindACancellingLoadAndCoalescesRepeatedClicks()
+    {
+        var client = new ReopeningClient();
+        var service = new ContainerService(client, action => action(), new UnusedShellLauncher());
+        var polling = new ContainerPolling(service);
+        polling.Start();
+        polling.Stop();
+
+        var retry = polling.RefreshAsync();
+        Assert.Same(retry, polling.RefreshAsync());
+        Assert.False(retry.IsCompleted);
+        Assert.Equal(1, client.Calls);
+
+        client.CompleteFirst();
+        await retry.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(2, client.Calls);
+        Assert.True(service.HasRefreshed);
+    }
+
+    [Fact]
+    public async Task TimedOutInitialQueryReportsTimeoutAndAllowsRetry()
+    {
+        var client = new RecordingClient { ListError = new TimeoutException() };
+        var service = new ContainerService(client, action => action(), new UnusedShellLauncher());
+        var polling = new ContainerPolling(service);
+
+        await polling.RefreshAsync();
+        Assert.False(service.HasRefreshed);
+        Assert.False(service.IsRefreshing);
+        Assert.Equal("ContainerQueryTimeout",
+            Assert.IsType<LocalizedMessage>(Assert.Single(service.RefreshError!.Arguments)).ResourceKey);
+
+        client.ListError = null;
+        await polling.RefreshAsync();
+        Assert.True(service.HasRefreshed);
+        Assert.Single(service.Containers);
+        Assert.Null(service.RefreshError);
+    }
+
+    [Fact]
     public async Task InitialRefreshFailureDoesNotReportAnEmptyListAsLoaded()
     {
         var client = new RecordingClient

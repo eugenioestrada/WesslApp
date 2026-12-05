@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Wessl.App.Services;
 using Wessl.Domain;
@@ -30,6 +31,56 @@ public sealed class WslcIntegrationTests
         var error = await Assert.ThrowsAsync<WslcUnavailableException>(() => client.ListContainersAsync());
         Assert.NotNull(error.InnerException);
         Assert.False(string.IsNullOrWhiteSpace(error.Message));
+    }
+
+    [Fact]
+    public async Task HangingReadOnlyCommandTimesOutAndReapsTheProcess()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var marker = Path.GetTempFileName();
+        try
+        {
+            var startInfo = new ProcessStartInfo("powershell.exe")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            startInfo.Environment["WESSL_TEST_PROCESS_MARKER"] = marker;
+            foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-Command",
+                         "$child = Start-Process powershell.exe '-NoProfile -NonInteractive -Command Start-Sleep -Seconds 30' " +
+                         "-WindowStyle Hidden -PassThru; " +
+                         "[IO.File]::WriteAllText($env:WESSL_TEST_PROCESS_MARKER, \"$PID,$($child.Id)\"); " +
+                         "Start-Sleep -Seconds 30" })
+            {
+                startInfo.ArgumentList.Add(argument);
+            }
+
+            var query = WslcClient.RunCommandAsync(startInfo, CancellationToken.None, TimeSpan.FromSeconds(4));
+            await Assert.ThrowsAsync<TimeoutException>(() => query.WaitAsync(TimeSpan.FromSeconds(10)));
+            var processIds = (await File.ReadAllTextAsync(marker)).Split(',')
+                .Select(id => int.Parse(id, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            Assert.Equal(2, processIds.Length);
+            foreach (var pid in processIds)
+            {
+                try
+                {
+                    using var process = Process.GetProcessById(pid);
+                    await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));
+                    Assert.True(process.HasExited);
+                }
+                catch (ArgumentException)
+                {
+                    // A reaped process ID is no longer available.
+                }
+            }
+        }
+        finally
+        {
+            File.Delete(marker);
+        }
     }
 
     [Fact]

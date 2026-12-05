@@ -506,4 +506,5 @@
   <data name="LogsFollowingTruncatedStatus" xml:space="preserve"><value>Live stream; earlier lines were omitted at 128 KB. Close this window to stop following.</value></data>
   <data name="LogsEndedStatus" xml:space="preserve"><value>Stream ended. Timestamps are included.</value></data>
   <data name="LogsEndedTruncatedStatus" xml:space="preserve"><value>Stream ended; earlier lines were omitted at 128 KB. Timestamps are included.</value></data>
+  <data name="ContainerQueryTimeout" xml:space="preserve"><value>WSLc did not respond in time. Check WSLc and try refreshing again.</value></data>
 </root>

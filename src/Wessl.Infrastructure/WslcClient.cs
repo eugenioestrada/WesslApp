@@ -9,6 +9,8 @@ namespace Wessl.Infrastructure;
 
 public sealed class WslcClient : IWslcClient, IContainerLogsClient, IImageClient
 {
+    private static readonly TimeSpan ContainerQueryTimeout = TimeSpan.FromSeconds(15);
+
     private readonly string _executable;
     private readonly Func<string, ProcessStartInfo>? _logsStartInfo;
 
@@ -21,7 +23,8 @@ public sealed class WslcClient : IWslcClient, IContainerLogsClient, IImageClient
 
     public async Task<IReadOnlyList<ContainerInfo>> ListContainersAsync(CancellationToken cancellationToken = default)
     {
-        var output = await RunCommandAsync(cancellationToken, "container", "list", "--all", "--format", "json")
+        var startInfo = CreateCommandStartInfo("container", "list", "--all", "--format", "json");
+        var output = await RunCommandAsync(startInfo, cancellationToken, ContainerQueryTimeout)
             .ConfigureAwait(false);
         return WslcOutputParser.Parse(output);
     }
@@ -36,7 +39,8 @@ public sealed class WslcClient : IWslcClient, IContainerLogsClient, IImageClient
             return new Dictionary<string, ContainerDiagnostics>(StringComparer.Ordinal);
         }
 
-        var output = await RunCommandAsync(CreateContainerInspectStartInfo(ids), cancellationToken);
+        var output = await RunCommandAsync(CreateContainerInspectStartInfo(ids), cancellationToken, ContainerQueryTimeout)
+            .ConfigureAwait(false);
         return WslcOutputParser.ParseContainerDiagnostics(output);
     }
 
@@ -317,7 +321,10 @@ public sealed class WslcClient : IWslcClient, IContainerLogsClient, IImageClient
         }
     }
 
-    private async Task<string> RunCommandAsync(CancellationToken cancellationToken, params string[] arguments)
+    private Task<string> RunCommandAsync(CancellationToken cancellationToken, params string[] arguments) =>
+        RunCommandAsync(CreateCommandStartInfo(arguments), cancellationToken);
+
+    private ProcessStartInfo CreateCommandStartInfo(params string[] arguments)
     {
         var startInfo = CreateStartInfo();
         foreach (var argument in arguments)
@@ -325,7 +332,7 @@ public sealed class WslcClient : IWslcClient, IContainerLogsClient, IImageClient
             startInfo.ArgumentList.Add(argument);
         }
 
-        return await RunCommandAsync(startInfo, cancellationToken).ConfigureAwait(false);
+        return startInfo;
     }
 
     private ProcessStartInfo CreateStartInfo() => new(_executable)
@@ -336,11 +343,19 @@ public sealed class WslcClient : IWslcClient, IContainerLogsClient, IImageClient
         CreateNoWindow = true
     };
 
-    private async Task<string> RunCommandAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken)
+    internal static async Task<string> RunCommandAsync(
+        ProcessStartInfo startInfo, CancellationToken cancellationToken, TimeSpan? timeout = null)
     {
         // Process.Start and opening redirected streams are synchronous. Leave the caller's thread first.
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         cancellationToken.ThrowIfCancellationRequested();
+        using var deadline = timeout.HasValue ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
+        if (timeout is { } timeLimit)
+        {
+            deadline!.CancelAfter(timeLimit);
+        }
+
+        var operationToken = deadline?.Token ?? cancellationToken;
         Process? startedProcess;
         try
         {
@@ -352,11 +367,11 @@ public sealed class WslcClient : IWslcClient, IContainerLogsClient, IImageClient
         }
 
         using var process = startedProcess ?? throw new WslcUnavailableException("Could not start wslc.");
-        var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var error = process.StandardError.ReadToEndAsync(cancellationToken);
+        var output = process.StandardOutput.ReadToEndAsync(operationToken);
+        var error = process.StandardError.ReadToEndAsync(operationToken);
         try
         {
-            await process.WaitForExitAsync(cancellationToken);
+            await process.WaitForExitAsync(operationToken).ConfigureAwait(false);
             var stdout = await output;
             var stderr = await error;
             if (process.ExitCode != 0)
@@ -366,7 +381,7 @@ public sealed class WslcClient : IWslcClient, IContainerLogsClient, IImageClient
 
             return stdout;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (operationToken.IsCancellationRequested)
         {
             if (!process.HasExited)
             {
@@ -379,7 +394,13 @@ public sealed class WslcClient : IWslcClient, IContainerLogsClient, IImageClient
                 }
             }
 
-            await process.WaitForExitAsync(CancellationToken.None);
+            using var cleanupDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await process.WaitForExitAsync(cleanupDeadline.Token).ConfigureAwait(false);
+            if (!cancellationToken.IsCancellationRequested && deadline?.IsCancellationRequested == true)
+            {
+                throw new TimeoutException("WSLc did not respond before the container query timed out.");
+            }
+
             throw;
         }
     }

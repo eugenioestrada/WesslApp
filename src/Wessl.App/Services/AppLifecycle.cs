@@ -179,6 +179,8 @@ public sealed partial class AppLifecycle(
                 ActivateMainWindow(window);
             }
             _panelOpening = false;
+            // Visibility notifications can be missed while a hidden-icons popup yields activation.
+            UpdatePolling(window);
         }))
         {
             throw new InvalidOperationException("The tray panel activation could not be dispatched.");

@@ -19,7 +19,8 @@ public sealed record ContainerListProps(
     Action<string> RequestRemove,
     Action CancelRemove,
     Action<IReadOnlyList<ContainerInfo>> RequestBulkRemove,
-    string LanguageTag);
+    string LanguageTag,
+    Action Refresh);
 
 public sealed class ContainerList : Component<ContainerListProps>
 {
@@ -33,10 +34,11 @@ public sealed class ContainerList : Component<ContainerListProps>
         Action<string> requestRemove,
         Action cancelRemove,
         Action<IReadOnlyList<ContainerInfo>> requestBulkRemove,
-        string languageTag) =>
+        string languageTag,
+        Action refresh) =>
         Component<ContainerList, ContainerListProps>(
             new(containers, service, onOpenShell, onOpenLogs, onOpenDetails, pendingRemoval, requestRemove, cancelRemove,
-                requestBulkRemove, languageTag));
+                requestBulkRemove, languageTag, refresh));
 
     public override Element Render()
     {
@@ -56,7 +58,10 @@ public sealed class ContainerList : Component<ContainerListProps>
 
         if (!service.HasRefreshed && service.IsRefreshing)
         {
-            return ProgressRing();
+            var loading = AppStrings.Get("ContainersLoading");
+            return HStack(8,
+                (ProgressRing() with { IsActive = true }).AutomationName(loading),
+                TextBlock(loading).VerticalAlignment(VerticalAlignment.Center).TextWrapping());
         }
 
         if (!service.HasRefreshed && service.Error is not null)
@@ -64,15 +69,12 @@ public sealed class ContainerList : Component<ContainerListProps>
             return VStack(8,
                 TextBlock(AppStrings.Get("ContainersLoadFailed"))
                     .TextWrapping(Microsoft.UI.Xaml.TextWrapping.Wrap),
-                Button(AppStrings.Get("RefreshButton"), () => _ = service.RefreshAsync()));
+                Button(AppStrings.Get("RefreshButton"), Props.Refresh));
         }
 
         if (!service.HasRefreshed)
         {
-            return VStack(8,
-                TextBlock(AppStrings.Get("ContainersLoading"))
-                    .TextWrapping(Microsoft.UI.Xaml.TextWrapping.Wrap),
-                Button(AppStrings.Get("RefreshButton"), () => _ = service.RefreshAsync()));
+            return Button(AppStrings.Get("RefreshButton"), Props.Refresh);
         }
 
         if (Props.Containers.Count == 0)
@@ -87,7 +89,7 @@ public sealed class ContainerList : Component<ContainerListProps>
             }
             emptyContent.Add(TextBlock(AppStrings.Get("EmptyContainers"))
                 .TextWrapping(Microsoft.UI.Xaml.TextWrapping.Wrap));
-            emptyContent.Add(Button(AppStrings.Get("RefreshButton"), () => _ = service.RefreshAsync())
+            emptyContent.Add(Button(AppStrings.Get("RefreshButton"), Props.Refresh)
                 .IsEnabled(!service.IsRefreshing));
             return VStack(8, emptyContent.ToArray());
         }

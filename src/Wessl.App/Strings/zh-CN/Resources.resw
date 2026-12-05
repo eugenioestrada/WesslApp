@@ -246,4 +246,5 @@
   <data name="LogsFollowingTruncatedStatus" xml:space="preserve"><value>实时日志流；达到 128 KB 后已省略较早的行。关闭此窗口以停止跟踪。</value></data>
   <data name="LogsEndedStatus" xml:space="preserve"><value>日志流已结束。包含时间戳。</value></data>
   <data name="LogsEndedTruncatedStatus" xml:space="preserve"><value>日志流已结束；达到 128 KB 后已省略较早的行。包含时间戳。</value></data>
+  <data name="ContainerQueryTimeout" xml:space="preserve"><value>WSLc 未及时响应。请检查 WSLc 后重试刷新。</value></data>
 </root>
