@@ -221,12 +221,31 @@ public sealed class WslcOutputParserTests
     }
 
     [Theory]
-    [InlineData("""{"ID":"abc","Names":"web","Labels":[]}""")]
-    [InlineData("""{"ID":"abc","Names":"web","Labels":"broken"}""")]
-    [InlineData("""{"ID":"abc","Names":"web","Labels":"key=value,key=value"}""")]
-    public void ParseRejectsInvalidLabels(string output)
+    [InlineData("[]")]
+    [InlineData("\"broken\"")]
+    [InlineData("\"com.example.description=hello,world\"")]
+    [InlineData("\"com.example.group=one,com.example.group=two\"")]
+    public void ParseKeepsAllContainersWhenOneHasUnusableLabels(string labelsJson)
     {
-        Assert.Throws<FormatException>(() => WslcOutputParser.Parse(output));
+        var output = $$"""
+            {"ID":"abc","Names":"web","State":"running","Labels":{{labelsJson}}}
+            {"ID":"def","Names":"worker","State":"exited","Labels":"com.example.group=jobs"}
+            """;
+
+        var containers = WslcOutputParser.Parse(output);
+
+        Assert.Collection(containers,
+            container =>
+            {
+                Assert.Equal("abc", container.Id);
+                Assert.Equal(ContainerState.Running, container.State);
+                Assert.Empty(container.Labels);
+            },
+            container =>
+            {
+                Assert.Equal("def", container.Id);
+                Assert.Equal("jobs", container.Labels["com.example.group"]);
+            });
     }
 
     [Fact]

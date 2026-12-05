@@ -418,14 +418,9 @@ public static class WslcOutputParser
                 continue;
             }
 
-            if (property.Value.ValueKind == JsonValueKind.Null)
-            {
-                return new Dictionary<string, string>();
-            }
-
             if (property.Value.ValueKind != JsonValueKind.String)
             {
-                throw new FormatException("WSLc output contains an invalid container labels value.");
+                return new Dictionary<string, string>();
             }
 
             var labels = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -436,7 +431,9 @@ public static class WslcOutputParser
                 if (separator <= 0
                     || !labels.TryAdd(entry[..separator], entry[(separator + 1)..]))
                 {
-                    throw new FormatException("WSLc output contains an invalid or duplicate container label.");
+                    // List output is comma-delimited and can be ambiguous. Labels are only used
+                    // for grouping, so omit them rather than hiding containers or guessing a group.
+                    return new Dictionary<string, string>();
                 }
             }
 
