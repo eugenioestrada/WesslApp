@@ -159,7 +159,7 @@ public static class WslcOutputParser
             return null;
         }
 
-        return JsonSerializer.Serialize((entrypoint ?? []).Concat(command ?? []).ToArray());
+        return JsonSerializer.Serialize((entrypoint ?? []).Concat(command ?? []).ToArray(), WslcJsonContext.Default.CommandArguments);
     }
 
     private static IReadOnlyList<string>? ReadOptionalStringArray(JsonElement element, string propertyName)
