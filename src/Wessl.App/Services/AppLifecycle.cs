@@ -60,8 +60,8 @@ public sealed partial class AppLifecycle(
 
         var cursorPosition = TrayPlacement.GetCursorPosition();
         var host = EnsureMenuHostWindow();
-        host.Activate();
         TrayPlacement.MoveMenuHost(host.AppWindow, cursorPosition);
+        host.Activate();
 
         var target = host.NativeWindow.Content as FrameworkElement
             ?? throw new InvalidOperationException("The tray menu host has no content element.");
@@ -91,6 +91,7 @@ public sealed partial class AppLifecycle(
             {
                 CancelPendingMenu();
                 target.UpdateLayout();
+                host.AppWindow.MoveInZOrderAtTop();
                 menu.ShowAt(target, new Point(0, 0));
             }
         }
@@ -489,6 +490,9 @@ public sealed partial class AppLifecycle(
                     Width = 1,
                     Height = 1,
                     Style = WindowStyle.None,
+                    // Explorer's hidden-icons panel uses the topmost tier. Apply that tier
+                    // only to the 1x1 flyout host, which is hidden when the menu closes.
+                    Level = WindowLevel.AlwaysOnTop,
                     ShowInTaskbar = false,
                     ShowInSwitcher = false
                 },
