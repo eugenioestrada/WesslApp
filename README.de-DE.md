@@ -67,7 +67,7 @@ Die Artefakte werden in folgenden Verzeichnissen erstellt:
 - `src/Wessl.App/bin/publish/win-x64-nativeaot/`
 - `src/Wessl.App/bin/publish/win-arm64-nativeaot/`
 
-Jedes Artefakt enthält `wessl.exe`. NativeAOT-Builds deaktivieren Globalisierungsdaten mit `InvariantGlobalization=true` und unterstützen keine Reflection oder dynamischen Code außerhalb der in den AOT-Build aufgenommenen Framework-Funktionen. Die App vermeidet derzeit stark von Reflection abhängigen Code; `Reactor.DevtoolsSupport` ist in Release-Builds nicht aktiviert. Die Veröffentlichung erfordert keine Änderung am normalen Build- oder Ausführungsablauf.
+Jedes Artefakt enthält `wessl.exe`. ``InvariantGlobalization=true` und unterstützen keine Reflection oder dynamischen Code außerhalb der in den AOT-Build aufgenommenen Framework-Funktionen. Die App vermeidet derzeit stark von Reflection abhängigen Code; `Reactor.DevtoolsSupport` ist in Release-Builds nicht aktiviert. Die Veröffentlichung erfordert keine Änderung am normalen Build- oder Ausführungsablauf.
 
 Für die NativeAOT-Veröffentlichung muss die passende Windows-Architektur als Ziel angegeben werden. Für eine ARM64-Cross-Veröffentlichung von Windows x64 sind die entsprechenden Visual C++-Cross-Compiler erforderlich; die Veröffentlichung ist nicht für die Ausführung auf dem erstellenden Computer vorgesehen.
 

@@ -67,7 +67,7 @@ dotnet publish src/Wessl.App/Wessl.App.csproj -p:PublishProfile=win-arm64-native
 - `src/Wessl.App/bin/publish/win-x64-nativeaot/`
 - `src/Wessl.App/bin/publish/win-arm64-nativeaot/`
 
-每个文件都包含 `wessl.exe`。NativeAOT 构建通过 `InvariantGlobalization=true` 禁用全球化数据，并且不支持框架构建范围以外的反射或动态代码。应用目前避免使用高度依赖反射的代码，Release 构建也不会启用 `Reactor.DevtoolsSupport`。发布不会改变常规的构建或运行流程。
+每个文件都包含 `wessl.exe`。``InvariantGlobalization=true` 禁用全球化数据，并且不支持框架构建范围以外的反射或动态代码。应用目前避免使用高度依赖反射的代码，Release 构建也不会启用 `Reactor.DevtoolsSupport`。发布不会改变常规的构建或运行流程。
 
 NativeAOT 发布必须面向相应的 Windows 架构。从 x64 Windows 交叉发布 ARM64 需要相应的 Visual C++ 交叉编译工具，且生成的程序不一定能在发布所用的计算机上运行。
 
