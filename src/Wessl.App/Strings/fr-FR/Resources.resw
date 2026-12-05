@@ -246,4 +246,5 @@
   <data name="LogsFollowingTruncatedStatus" xml:space="preserve"><value>Flux en direct ; les anciennes lignes ont été supprimées à 128 Ko. Fermez cette fenêtre pour arrêter le suivi.</value></data>
   <data name="LogsEndedStatus" xml:space="preserve"><value>Flux terminé. Les horodatages sont inclus.</value></data>
   <data name="LogsEndedTruncatedStatus" xml:space="preserve"><value>Flux terminé ; les anciennes lignes ont été supprimées à 128 Ko. Les horodatages sont inclus.</value></data>
+  <data name="ContainerQueryTimeout" xml:space="preserve"><value>WSLc n’a pas répondu à temps. Vérifiez WSLc et réessayez.</value></data>
 </root>

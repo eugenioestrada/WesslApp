@@ -276,7 +276,7 @@ public sealed class ContainerService(
         catch (Exception exception)
         {
             unavailable = exception is WslcUnavailableException;
-            error = new("RefreshError", [exception.Message]);
+            error = new("RefreshError", [DescribeQueryError(exception)]);
         }
         try
         {
@@ -946,7 +946,7 @@ public sealed class ContainerService(
             var unavailable = containers
                 .Select(container => container with { Diagnostics = ContainerDiagnostics.Unavailable })
                 .ToArray();
-            return new(unavailable, new("ContainerDiagnosticsLoadError", [exception.Message]));
+            return new(unavailable, new("ContainerDiagnosticsLoadError", [DescribeQueryError(exception)]));
         }
 
         var enriched = containers
@@ -959,6 +959,9 @@ public sealed class ContainerService(
             .ToArray();
         return new(enriched, null);
     }
+
+    private static object DescribeQueryError(Exception exception) =>
+        exception is TimeoutException ? new LocalizedMessage("ContainerQueryTimeout", []) : exception.Message;
 
     private sealed record ContainerRefreshResult(
         IReadOnlyList<ContainerInfo> Containers,

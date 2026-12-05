@@ -506,4 +506,5 @@
   <data name="LogsFollowingTruncatedStatus" xml:space="preserve"><value>Flujo en vivo; se omitieron líneas anteriores al alcanzar 128 KB. Cierra esta ventana para detenerlo.</value></data>
   <data name="LogsEndedStatus" xml:space="preserve"><value>Flujo finalizado. Se incluyen marcas de tiempo.</value></data>
   <data name="LogsEndedTruncatedStatus" xml:space="preserve"><value>Flujo finalizado; se omitieron líneas anteriores al alcanzar 128 KB. Se incluyen marcas de tiempo.</value></data>
+  <data name="ContainerQueryTimeout" xml:space="preserve"><value>WSLc no respondió a tiempo. Comprueba WSLc y vuelve a actualizar.</value></data>
 </root>

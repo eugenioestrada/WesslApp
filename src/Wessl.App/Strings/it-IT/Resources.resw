@@ -246,4 +246,5 @@
   <data name="LogsFollowingTruncatedStatus" xml:space="preserve"><value>Flusso in tempo reale; le righe precedenti sono state rimosse a 128 KB. Chiudi la finestra per interrompere.</value></data>
   <data name="LogsEndedStatus" xml:space="preserve"><value>Flusso terminato. Sono inclusi i timestamp.</value></data>
   <data name="LogsEndedTruncatedStatus" xml:space="preserve"><value>Flusso terminato; le righe precedenti sono state rimosse a 128 KB. Sono inclusi i timestamp.</value></data>
+  <data name="ContainerQueryTimeout" xml:space="preserve"><value>WSLc non ha risposto in tempo. Verifica WSLc e prova ad aggiornare di nuovo.</value></data>
 </root>

@@ -63,6 +63,8 @@ public sealed class MainWindow(
             settings.Changed += OnChanged;
             images.Changed += OnChanged;
             details.Changed += OnChanged;
+            // A refresh can complete after the first render but before these handlers attach.
+            OnChanged();
             return () =>
             {
                 containers.Changed -= OnChanged;
@@ -139,16 +141,17 @@ public sealed class MainWindow(
                         .SubtleButton()
                         .ToolTip(refreshLabel)
                         .AutomationName(refreshLabel)
+                        .IsEnabled(!containers.IsRefreshing)
                         .VerticalAlignment(VerticalAlignment.Center)
                         .Grid(column: 3))
                 .Margin(16, 4, 16, 0)
                 .Grid(row: 0),
-            TextBlock(containers.HasRefreshed
-                    ? AppStrings.Format("ContainerSummary", containers.Containers.Count, runningCount)
-                    : AppStrings.Get(containers.Error is null ? "ContainersLoading" : "ContainersLoadFailed"))
-                .TextWrapping()
-                .Margin(16, 8, 16, 8)
-                .Grid(row: 1),
+            containers.HasRefreshed
+                ? TextBlock(AppStrings.Format("ContainerSummary", containers.Containers.Count, runningCount))
+                    .TextWrapping()
+                    .Margin(16, 8, 16, 8)
+                    .Grid(row: 1)
+                : VStack(0).Grid(row: 1),
             VStack(4, messages.ToArray()).Margin(16, 0).Grid(row: 2),
             ContainerList.Create(
                 containers.Containers,
@@ -160,7 +163,8 @@ public sealed class MainWindow(
                 id => setPendingRemoval(id),
                 () => setPendingRemoval(null),
                 RequestBulkRemove,
-                settings.LanguageTag).Margin(16, 0, 16, 16).Grid(row: 3)
+                settings.LanguageTag,
+                () => _ = polling.RefreshAsync()).Margin(16, 0, 16, 16).Grid(row: 3)
         ).Padding(0, 8, 0, 0));
     }
 

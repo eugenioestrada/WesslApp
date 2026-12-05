@@ -246,4 +246,5 @@
   <data name="LogsFollowingTruncatedStatus" xml:space="preserve"><value>Live-Stream; ältere Zeilen wurden bei 128 KB entfernt. Schließen Sie dieses Fenster, um die Verfolgung zu beenden.</value></data>
   <data name="LogsEndedStatus" xml:space="preserve"><value>Stream beendet. Zeitstempel sind enthalten.</value></data>
   <data name="LogsEndedTruncatedStatus" xml:space="preserve"><value>Stream beendet; ältere Zeilen wurden bei 128 KB entfernt. Zeitstempel sind enthalten.</value></data>
+  <data name="ContainerQueryTimeout" xml:space="preserve"><value>WSLc hat nicht rechtzeitig geantwortet. Überprüfe WSLc und aktualisiere erneut.</value></data>
 </root>

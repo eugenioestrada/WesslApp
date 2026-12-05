@@ -3,6 +3,7 @@ namespace Wessl.App.Services;
 public sealed class ContainerPolling(ContainerService containers, AppSettings? settings = null)
 {
     private CancellationTokenSource? _visibleSession;
+    private Task? _manualRefresh;
 
     public TimeSpan ActiveRefreshInterval =>
         TimeSpan.FromSeconds(settings?.RefreshIntervalSeconds ?? 10);
@@ -25,6 +26,7 @@ public sealed class ContainerPolling(ContainerService containers, AppSettings? s
     {
         var session = _visibleSession;
         _visibleSession = null;
+        _manualRefresh = null;
         if (session is not null)
         {
             session.Cancel();
@@ -49,6 +51,15 @@ public sealed class ContainerPolling(ContainerService containers, AppSettings? s
         }
     }
 
-    public Task RefreshAsync() =>
-        containers.RefreshAsync(_visibleSession?.Token ?? CancellationToken.None, skipIfBusy: true);
+    public Task RefreshAsync()
+    {
+        if (_manualRefresh is { IsCompleted: false } pending)
+        {
+            return pending;
+        }
+
+        // A refresh from a hidden session may still be releasing the lock.
+        // Don't discard a visible user's retry just because that older request is winding down.
+        return _manualRefresh = containers.RefreshAsync(_visibleSession?.Token ?? CancellationToken.None);
+    }
 }
