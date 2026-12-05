@@ -25,6 +25,7 @@ public sealed class ContainerService(
     public bool HasRefreshed { get; private set; }
 
     public bool IsRefreshing { get; private set; }
+    public bool IsLoadingInitialDiagnostics { get; private set; }
 
     public bool IsWslcUnavailable { get; private set; }
 
@@ -254,7 +255,19 @@ public sealed class ContainerService(
                 Changed?.Invoke();
             });
             cancellationToken.ThrowIfCancellationRequested();
-            result = await RefreshContainerListAsync(cancellationToken).ConfigureAwait(false);
+            result = await RefreshContainerListAsync(cancellationToken, containers => dispatch(() =>
+            {
+                if (HasRefreshed || cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                SetContainers(containers);
+                HasRefreshed = true;
+                IsWslcUnavailable = false;
+                IsLoadingInitialDiagnostics = true;
+                Changed?.Invoke();
+            })).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -265,32 +278,35 @@ public sealed class ContainerService(
             unavailable = exception is WslcUnavailableException;
             error = new("RefreshError", [exception.Message]);
         }
+        try
+        {
+            dispatch(() =>
+            {
+                IsRefreshing = false;
+                IsLoadingInitialDiagnostics = false;
+                if (cancelled || cancellationToken.IsCancellationRequested)
+                {
+                    Changed?.Invoke();
+                    return;
+                }
+
+                if (result is not null)
+                {
+                    SetContainers(result.Containers);
+                    DiagnosticsError = result.DiagnosticsError;
+                    HasRefreshed = true;
+                }
+
+                IsWslcUnavailable = unavailable;
+                Error = error;
+                RefreshError = error;
+                Changed?.Invoke();
+            });
+        }
         finally
         {
             _refreshLock.Release();
         }
-
-        dispatch(() =>
-        {
-            IsRefreshing = false;
-            if (cancelled || cancellationToken.IsCancellationRequested)
-            {
-                Changed?.Invoke();
-                return;
-            }
-
-            if (result is not null)
-            {
-                SetContainers(result.Containers);
-                DiagnosticsError = result.DiagnosticsError;
-                HasRefreshed = true;
-            }
-
-            IsWslcUnavailable = unavailable;
-            Error = error;
-            RefreshError = error;
-            Changed?.Invoke();
-        });
     }
 
     public Task StartAsync(ContainerInfo container) =>
@@ -898,7 +914,9 @@ public sealed class ContainerService(
         }
     }
 
-    private async Task<ContainerRefreshResult> RefreshContainerListAsync(CancellationToken cancellationToken)
+    private async Task<ContainerRefreshResult> RefreshContainerListAsync(
+        CancellationToken cancellationToken,
+        Action<IReadOnlyList<ContainerInfo>>? publishInitialList = null)
     {
         var containers = await client.ListContainersAsync(cancellationToken).ConfigureAwait(false);
         if (containers.Count == 0)
@@ -909,9 +927,15 @@ public sealed class ContainerService(
         IReadOnlyDictionary<string, ContainerDiagnostics> diagnostics;
         try
         {
-            diagnostics = await client.GetContainerDiagnosticsAsync(
+            var pendingDiagnostics = client.GetContainerDiagnosticsAsync(
                 containers.Select(container => container.Id).ToArray(),
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken);
+            if (!pendingDiagnostics.IsCompleted)
+            {
+                publishInitialList?.Invoke(containers);
+            }
+
+            diagnostics = await pendingDiagnostics.ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
