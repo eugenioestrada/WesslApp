@@ -71,11 +71,11 @@ public sealed partial class AppLifecycle(
         target.HorizontalAlignment = HorizontalAlignment.Left;
         target.VerticalAlignment = VerticalAlignment.Top;
         var menu = TrayMenu.Create(
-            OpenWindow,
-            OpenSettings,
-            StopAllFromTray,
+            () => QueueTrayMenuAction(target, OpenWindow),
+            () => QueueTrayMenuAction(target, OpenSettings),
+            () => QueueTrayMenuAction(target, StopAllFromTray),
             containers.HasRunningContainers,
-            Exit);
+            () => QueueTrayMenuAction(target, Exit));
         _trayMenu = menu;
         menu.Closed += (_, _) =>
         {
@@ -111,6 +111,16 @@ public sealed partial class AppLifecycle(
         }
     }
 
+    private static void QueueTrayMenuAction(FrameworkElement target, Action action)
+    {
+        // WinUI must finish dispatching the flyout click before we hide its
+        // host, activate a different window, or tear down the tray.
+        if (!target.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => action()))
+        {
+            Trace.TraceWarning("The tray menu action could not be dispatched.");
+        }
+    }
+
     private void OpenWindow()
     {
         CancelPendingMenu();
@@ -120,7 +130,6 @@ public sealed partial class AppLifecycle(
 
         var window = EnsureMainWindow();
         ShowMainWindow(window);
-        UpdatePolling(window);
     }
 
     private void OpenSettings()
@@ -133,7 +142,6 @@ public sealed partial class AppLifecycle(
         var window = EnsureMainWindow();
         _mainComponent?.ShowSettings();
         ShowMainWindow(window);
-        UpdatePolling(window);
     }
 
     private void StopAllFromTray()
@@ -145,7 +153,6 @@ public sealed partial class AppLifecycle(
 
         var window = EnsureMainWindow();
         ShowMainWindow(window);
-        UpdatePolling(window);
         _mainComponent?.RequestStopAll();
     }
 
@@ -455,8 +462,10 @@ public sealed partial class AppLifecycle(
 
     private void UpdatePolling(ReactorWindow window)
     {
-        if (!ReferenceEquals(_window, window))
+        if (!ReferenceEquals(_window, window) || _panelOpening)
         {
+            // Placement and activation can produce transient hide/show events.
+            // Reconcile exactly once after the queued activation has completed.
             return;
         }
 
