@@ -325,12 +325,14 @@ public sealed partial class AppLifecycle(
                     _mainComponent = new MainWindow(containers, polling, settings, images, details, OpenLogs);
                     return _mainComponent;
                 });
-            if (_window.AppWindow.Presenter is not OverlappedPresenter presenter)
-            {
-                throw new InvalidOperationException("The main window requires an overlapped presenter.");
-            }
+            // Create and configure a typed presenter instead of casting the
+            // base AppWindow.Presenter returned by WinRT under Native AOT.
+            var presenter = OverlappedPresenter.Create();
             presenter.IsResizable = false;
+            presenter.IsMinimizable = false;
+            presenter.IsMaximizable = false;
             presenter.SetBorderAndTitleBar(true, false);
+            _window.AppWindow.SetPresenter(presenter);
             _window.NativeWindow.SystemBackdrop = new MicaBackdrop();
             ApplyTheme(_window);
             var window = _window;
