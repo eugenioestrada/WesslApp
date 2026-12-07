@@ -1,0 +1,71 @@
+name: Prepare Wessl v0.1.0 draft
+on:
+  push:
+    branches: ['release-prep/v0.1.0-nativeaot-presenter']
+permissions:
+  contents: read
+concurrency:
+  group: prepare-wessl-v0.1.0
+  cancel-in-progress: false
+env:
+  RELEASE_TAG: v0.1.0
+  RELEASE_VERSION: '0.1.0'
+  SOURCE_SHA: '1e9b7c55c0902f49b491c947c1e22ae63af6bdf3'
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            runner: windows-2022
+            machine: '0x8664'
+          - rid: win-arm64
+            runner: windows-11-arm
+            machine: '0xAA64'
+    name: Package ${{ matrix.rid }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: 11.0.x
+      - name: Publish and verify the archive
+        shell: pwsh
+        env:
+          RID: ${{ matrix.rid }}
+          PE_MACHINE: ${{ matrix.machine }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ((git rev-parse HEAD).Trim() -ne $env:SOURCE_SHA) { throw 'Unexpected source commit.' }
+          $dir = "src/Wessl.App/bin/publish/$env:RID-nativeaot"
+          dotnet publish src/Wessl.App/Wessl.App.csproj --configuration Release "-p:PublishProfile=$env:RID-nativeaot" "-p:Version=$env:RELEASE_VERSION" -p:ContinuousIntegrationBuild=true
+          $exe = Get-Item -LiteralPath (Join-Path $dir 'wessl.exe')
+          if ($exe.VersionInfo.ProductVersion -notmatch '^0\.1\.0(?:\+|$)') { throw 'Unexpected executable version.' }
+          $stream = [IO.File]::OpenRead($exe.FullName)
+          try {
+            $reader = [IO.BinaryReader]::new($stream)
+            if ($reader.ReadUInt16() -ne 0x5A4D) { throw 'Invalid executable header.' }
+            $stream.Position = 0x3c
+            $stream.Position = $reader.ReadInt32()
+            $expected = [Convert]::ToUInt16($env:PE_MACHINE.Substring(2), 16)
+            if ($reader.ReadUInt32() -ne 0x00004550 -or $reader.ReadUInt16() -ne $expected) { throw 'Unexpected executable architecture.' }
+          } finally {
+            $stream.Dispose()
+          }
+          python .github/scripts/package_release.py --publish-directory $dir --output "release-assets/wessl-$env:RID.zip"
+      - name: Run unit tests (x64)
+        if: matrix.rid == 'win-x64'
+        run: dotnet test tests/Wessl.Tests/Wessl.Tests.csproj --configuration Release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-${{ matrix.rid }}
+          path: release-assets/wessl-${{ matrix.rid }}.zip
+          if-no-files-found: error
+          retention-days: 7
