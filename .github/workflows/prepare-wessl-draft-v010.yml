@@ -10,7 +10,7 @@ concurrency:
 env:
   RELEASE_TAG: v0.1.0
   RELEASE_VERSION: '0.1.0'
-  SOURCE_SHA: 'a0626add316f226cd8101d3d138bffbc21b6a7a8'
+  SOURCE_SHA: 'acf5e5709bcd2dbafc3563cb9563a318f4753a45'
 jobs:
   build:
     strategy:
