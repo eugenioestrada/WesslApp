@@ -60,7 +60,7 @@ public sealed class ContainerRow : Component<ContainerRowProps>
             || Props.Service.Status?.ResourceKey.EndsWith("Pending", StringComparison.Ordinal) == true;
         var row = new List<Element>
         {
-            Grid([GridSize.Auto, GridSize.Auto, GridSize.Star(2).MinSize(0), GridSize.Star().MinSize(0)], [GridSize.Auto],
+            Grid([GridSize.Auto, GridSize.Px(22), GridSize.Star(2).MinSize(0), GridSize.Star().MinSize(0)], [GridSize.Auto],
                 CheckBox(Props.IsSelected, isSelected =>
                     {
                         if (isSelected != Props.IsSelected)
