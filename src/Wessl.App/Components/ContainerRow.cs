@@ -68,6 +68,11 @@ public sealed class ContainerRow : Component<ContainerRowProps>
                             Props.ToggleSelection();
                         }
                     }, label: string.Empty)
+                    // A glyph-only checkbox does not need the native minimum for a text label.
+                    .Width(32)
+                    .VerticalAlignment(VerticalAlignment.Center)
+                    .OnMount(element => element.MinWidth = 0)
+                    .OnUnmount(element => element.ClearValue(FrameworkElement.MinWidthProperty))
                     .AutomationName(container.Name)
                     .ToolTip(AppStrings.Get(Props.IsSelected ? "DeselectContainerButton" : "SelectContainerButton"))
                     .IsEnabled(!actionPending).Grid(column: 0),
@@ -75,14 +80,18 @@ public sealed class ContainerRow : Component<ContainerRowProps>
                     .Foreground(stateColor)
                     .ToolTip(AppStrings.GetContainerState(container.State))
                     .AutomationName(AppStrings.GetContainerState(container.State))
+                    .VerticalAlignment(VerticalAlignment.Center)
                     .Margin(0, 0, 8, 0).Grid(column: 1),
                 Caption(container.Name).SemiBold().TextWrapping()
+                    .HorizontalAlignment(HorizontalAlignment.Left)
+                    .VerticalAlignment(VerticalAlignment.Center)
                     .ToolTip(container.Name).Grid(column: 2),
                 Caption(container.Image)
                     .Foreground(Theme.SecondaryText)
                     .TextTrimming(TextTrimming.CharacterEllipsis)
                     .ToolTip(container.Image)
                     .HorizontalAlignment(HorizontalAlignment.Right)
+                    .VerticalAlignment(VerticalAlignment.Center)
                     .TextAlignment(TextAlignment.Right)
                     .Margin(8, 0, 0, 0).Grid(column: 3)),
         };
