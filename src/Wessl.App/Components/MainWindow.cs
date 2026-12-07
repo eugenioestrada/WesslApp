@@ -205,7 +205,8 @@ public sealed class MainWindow(
                     DefaultButton = ContentDialogButton.Close
                 })
                 .Closed(_ => CloseDetails())
-                : TextBlock(string.Empty),
+                // This empty grid child stretches over the panel; it must not receive clicks.
+                : TextBlock(string.Empty).IsHitTestVisible(false),
             (ContentDialog(
                 AppStrings.Get("BulkRemoveConfirmationTitle"),
                 TextBlock(AppStrings.Format("BulkRemoveConfirmation", FormatTargetNames(_bulkRemoveContainers)))
