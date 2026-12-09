@@ -50,19 +50,23 @@ public sealed class WslcIntegrationTests
             };
             startInfo.Environment["WESSL_TEST_PROCESS_MARKER"] = marker;
             foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-Command",
-                         "$child = Start-Process powershell.exe '-NoProfile -NonInteractive -Command Start-Sleep -Seconds 30' " +
+                         "$child = Start-Process powershell.exe '-NoProfile -NonInteractive -Command Start-Sleep -Seconds 60' " +
                          "-WindowStyle Hidden -PassThru; " +
                          "[IO.File]::WriteAllText($env:WESSL_TEST_PROCESS_MARKER, \"$PID,$($child.Id)\"); " +
-                         "Start-Sleep -Seconds 30" })
+                         "Start-Sleep -Seconds 60" })
             {
                 startInfo.ArgumentList.Add(argument);
             }
 
-            var query = WslcClient.RunCommandAsync(startInfo, CancellationToken.None, TimeSpan.FromSeconds(4));
-            await Assert.ThrowsAsync<TimeoutException>(() => query.WaitAsync(TimeSpan.FromSeconds(10)));
-            var processIds = (await File.ReadAllTextAsync(marker)).Split(',')
+            // Allow cold PowerShell startup on hosted runners, but never let the fixture finish naturally.
+            var query = WslcClient.RunCommandAsync(startInfo, CancellationToken.None, TimeSpan.FromSeconds(15));
+            using var watchdog = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            await Assert.ThrowsAsync<TimeoutException>(() => query.WaitAsync(watchdog.Token));
+
+            var markerContent = await File.ReadAllTextAsync(marker);
+            Assert.Matches(@"^[1-9][0-9]*,[1-9][0-9]*$", markerContent);
+            var processIds = markerContent.Split(',')
                 .Select(id => int.Parse(id, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-            Assert.Equal(2, processIds.Length);
             foreach (var pid in processIds)
             {
                 try
