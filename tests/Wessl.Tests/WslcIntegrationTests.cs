@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.IO.Pipes;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Wessl.App.Services;
 using Wessl.Domain;
 using Wessl.Infrastructure;
@@ -38,52 +40,69 @@ public sealed class WslcIntegrationTests
     {
         if (!OperatingSystem.IsWindows()) return;
 
-        var marker = Path.GetTempFileName();
+        var clock = new FakeTimeProvider();
+        var timeout = TimeSpan.FromSeconds(15);
+        using var watchdog = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var pipeName = $"wessl-test-{Guid.NewGuid():N}";
+        using var ready = new NamedPipeServerStream(
+            pipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+
+        var startInfo = new ProcessStartInfo("powershell.exe")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        startInfo.Environment["WESSL_TEST_READY_PIPE"] = pipeName;
+        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-Command",
+                     "$ErrorActionPreference = 'Stop'; " +
+                     "$child = Start-Process powershell.exe '-NoProfile -NonInteractive -Command [Threading.Thread]::Sleep(-1)' " +
+                     "-WindowStyle Hidden -PassThru; " +
+                     "$pipe = [IO.Pipes.NamedPipeClientStream]::new('.', $env:WESSL_TEST_READY_PIPE, [IO.Pipes.PipeDirection]::Out); " +
+                     "$pipe.Connect(); $writer = [IO.StreamWriter]::new($pipe); " +
+                     "$writer.WriteLine(\"$PID,$($child.Id)\"); $writer.Dispose(); " +
+                     "[Threading.Thread]::Sleep(-1)" })
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        var query = WslcClient.RunCommandAsync(startInfo, watchdog.Token, timeout, clock);
         try
         {
-            var startInfo = new ProcessStartInfo("powershell.exe")
-            {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-            startInfo.Environment["WESSL_TEST_PROCESS_MARKER"] = marker;
-            foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-Command",
-                         "$child = Start-Process powershell.exe '-NoProfile -NonInteractive -Command Start-Sleep -Seconds 60' " +
-                         "-WindowStyle Hidden -PassThru; " +
-                         "[IO.File]::WriteAllText($env:WESSL_TEST_PROCESS_MARKER, \"$PID,$($child.Id)\"); " +
-                         "Start-Sleep -Seconds 60" })
-            {
-                startInfo.ArgumentList.Add(argument);
-            }
-
-            // Allow cold PowerShell startup on hosted runners, but never let the fixture finish naturally.
-            var query = WslcClient.RunCommandAsync(startInfo, CancellationToken.None, TimeSpan.FromSeconds(15));
-            using var watchdog = new CancellationTokenSource(TimeSpan.FromSeconds(25));
-            await Assert.ThrowsAsync<TimeoutException>(() => query.WaitAsync(watchdog.Token));
-
-            var markerContent = await File.ReadAllTextAsync(marker);
-            Assert.Matches(@"^[1-9][0-9]*,[1-9][0-9]*$", markerContent);
-            var processIds = markerContent.Split(',')
+            await ready.WaitForConnectionAsync(watchdog.Token);
+            using var reader = new StreamReader(ready);
+            var pids = await reader.ReadLineAsync(watchdog.Token);
+            Assert.NotNull(pids);
+            Assert.Matches(@"^[1-9][0-9]*,[1-9][0-9]*$", pids);
+            var processIds = pids.Split(',')
                 .Select(id => int.Parse(id, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-            foreach (var pid in processIds)
-            {
-                try
-                {
-                    using var process = Process.GetProcessById(pid);
-                    await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));
-                    Assert.True(process.HasExited);
-                }
-                catch (ArgumentException)
-                {
-                    // A reaped process ID is no longer available.
-                }
-            }
+            using var parent = Process.GetProcessById(processIds[0]);
+            using var child = Process.GetProcessById(processIds[1]);
+            Assert.False(parent.HasExited);
+            Assert.False(child.HasExited);
+
+            clock.Advance(timeout - TimeSpan.FromMilliseconds(1));
+            Assert.False(query.IsCompleted);
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+
+            await Assert.ThrowsAsync<TimeoutException>(() => query.WaitAsync(watchdog.Token));
+            await parent.WaitForExitAsync(watchdog.Token);
+            await child.WaitForExitAsync(watchdog.Token);
         }
         finally
         {
-            File.Delete(marker);
+            // The watchdog bounds fixture failures; only the fake clock triggers the timeout under test.
+            await watchdog.CancelAsync();
+            try
+            {
+                await query;
+            }
+            catch (Exception) when (query.IsCompleted)
+            {
+                // Cleanup must not hide an assertion failure.
+            }
         }
     }
 

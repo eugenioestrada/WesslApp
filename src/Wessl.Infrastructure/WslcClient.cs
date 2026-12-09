@@ -344,18 +344,18 @@ public sealed class WslcClient : IWslcClient, IContainerLogsClient, IImageClient
     };
 
     internal static async Task<string> RunCommandAsync(
-        ProcessStartInfo startInfo, CancellationToken cancellationToken, TimeSpan? timeout = null)
+        ProcessStartInfo startInfo, CancellationToken cancellationToken, TimeSpan? timeout = null, TimeProvider? timeProvider = null)
     {
         // Process.Start and opening redirected streams are synchronous. Leave the caller's thread first.
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         cancellationToken.ThrowIfCancellationRequested();
-        using var deadline = timeout.HasValue ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
-        if (timeout is { } timeLimit)
-        {
-            deadline!.CancelAfter(timeLimit);
-        }
-
-        var operationToken = deadline?.Token ?? cancellationToken;
+        using var deadline = timeout is { } timeLimit
+            ? new CancellationTokenSource(timeLimit, timeProvider ?? TimeProvider.System)
+            : null;
+        using var operation = deadline is not null
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token)
+            : null;
+        var operationToken = operation?.Token ?? cancellationToken;
         Process? startedProcess;
         try
         {
